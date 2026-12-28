@@ -11,6 +11,7 @@ mod persistent_buffer;
 mod persistent_buffer_impls;
 mod pipelines;
 mod resource_manager;
+mod streaming;
 mod visibility_buffer_raster_node;
 
 pub(crate) use self::{
@@ -27,6 +28,7 @@ pub use self::asset::{
 pub use self::from_mesh::{
     MeshToMeshletMeshConversionError, MESHLET_DEFAULT_VERTEX_POSITION_QUANTIZATION_FACTOR,
 };
+pub use self::streaming::MeshletGeometryPage;
 use self::{
     instance_manager::extract_meshlet_mesh_entities,
     material_pipeline_prepare::{
