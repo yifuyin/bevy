@@ -3,7 +3,7 @@ use crate::meshlet::asset::{BvhNode, MeshletCullData};
 use super::{asset::Meshlet, persistent_buffer::PersistentGpuBufferable};
 use alloc::sync::Arc;
 use bevy_math::Vec2;
-use bevy_render::render_resource::BufferAddress;
+use bevy_render::render_resource::{BufferAddress, COPY_BUFFER_ALIGNMENT};
 use wgpu_types::WriteOnly;
 
 impl PersistentGpuBufferable for Arc<[BvhNode]> {
@@ -103,7 +103,7 @@ impl PersistentGpuBufferable for Arc<[u8]> {
     type Metadata = ();
 
     fn size_in_bytes(&self) -> usize {
-        self.len()
+        self.len().next_multiple_of(COPY_BUFFER_ALIGNMENT as usize)
     }
 
     fn write_bytes_le(
@@ -112,7 +112,17 @@ impl PersistentGpuBufferable for Arc<[u8]> {
         mut buffer_slice: WriteOnly<[u8]>,
         _: BufferAddress,
     ) {
-        buffer_slice.copy_from_slice(self);
+        // Triangle indices are packed three bytes at a time. Pad the GPU copy,
+        // leaving the meshlet's index offsets and triangle counts unchanged.
+        let len = self.len();
+        let padded_len = self.size_in_bytes();
+        buffer_slice.slice(..len).copy_from_slice(self);
+        if padded_len > len {
+            let zeros = [0; COPY_BUFFER_ALIGNMENT as usize];
+            buffer_slice
+                .slice(len..padded_len)
+                .copy_from_slice(&zeros[..padded_len - len]);
+        }
     }
 }
 
@@ -147,5 +157,26 @@ impl PersistentGpuBufferable for Arc<[Vec2]> {
         _: BufferAddress,
     ) {
         buffer_slice.copy_from_slice(bytemuck::cast_slice(self));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn packs_triangle_indices_into_aligned_gpu_writes() {
+        for indices in [
+            vec![2, 1, 0],
+            vec![0, 1, 2, 0, 2, 3],
+            vec![0, 1, 2, 0, 2, 3, 0, 3, 1, 1, 2, 3],
+        ] {
+            let indices: Arc<[u8]> = indices.into();
+            let mut buffer = vec![255; indices.size_in_bytes()];
+            indices.write_bytes_le((), WriteOnly::from(buffer.as_mut_slice()), 0);
+            assert!(buffer.len().is_multiple_of(COPY_BUFFER_ALIGNMENT as usize));
+            assert_eq!(&buffer[..indices.len()], indices.as_ref());
+            assert!(buffer[indices.len()..].iter().all(|&byte| byte == 0));
+        }
     }
 }
