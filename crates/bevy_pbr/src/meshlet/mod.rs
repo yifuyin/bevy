@@ -7,6 +7,7 @@ mod instance_manager;
 mod material_pipeline_prepare;
 mod material_shade_nodes;
 mod meshlet_mesh_manager;
+mod page_table;
 mod persistent_buffer;
 mod persistent_buffer_impls;
 mod pipelines;
@@ -94,6 +95,10 @@ use tracing::error;
 /// * Limitations on the kinds of materials you can use. See [`MeshletMesh`] for details.
 ///
 /// This plugin requires a fairly recent GPU that supports [`WgpuFeatures::TEXTURE_INT64_ATOMIC`].
+///
+/// Meshes produced by the current processor keep coarse groups resident and stream
+/// finer groups from CPU memory on GPU request. Older assets without refinement
+/// links keep all groups resident. Geometry slots are reused after eviction.
 ///
 /// This plugin currently works only on the Vulkan and Metal backends.
 ///

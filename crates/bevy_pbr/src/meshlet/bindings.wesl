@@ -180,6 +180,12 @@ var<immediate> constants: Constants;
 @group(0) @binding(9) var<storage, read> meshlet_meshlet_cull_count_read: u32;
 }
 
+// Logical meshlet -> one-based resident descriptor. Request bits follow the descriptors.
+@if(MESHLET_CLUSTER_CULLING_PASS && MESHLET_FIRST_CULLING_PASS)
+@group(0) @binding(13) var<storage, read_write> meshlet_pages: array<atomic<u32>>;
+@if(MESHLET_CLUSTER_CULLING_PASS && !MESHLET_FIRST_CULLING_PASS)
+@group(0) @binding(11) var<storage, read_write> meshlet_pages: array<atomic<u32>>;
+
 // Second pass queue data
 @if(MESHLET_CLUSTER_CULLING_PASS && MESHLET_FIRST_CULLING_PASS) {
 @group(0) @binding(10) var<storage, read_write> meshlet_meshlet_cull_count_write: atomic<u32>;

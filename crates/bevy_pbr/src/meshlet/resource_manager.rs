@@ -255,6 +255,7 @@ impl ResourceManager {
                         storage_buffer_sized(false, None),
                         storage_buffer_sized(false, None),
                         storage_buffer_sized(false, None),
+                        storage_buffer_sized(false, None),
                     ),
                 ),
             ),
@@ -274,6 +275,7 @@ impl ResourceManager {
                         storage_buffer_sized(false, None),
                         storage_buffer_read_only_sized(false, None),
                         storage_buffer_read_only_sized(false, None),
+                        storage_buffer_sized(false, None),
                     ),
                 ),
             ),
@@ -1051,6 +1053,7 @@ pub fn prepare_meshlet_view_bind_groups(
                     .back_meshlet_cull_dispatch
                     .as_entire_binding(),
                 view_resources.meshlet_cull_queue.as_entire_binding(),
+                meshlet_mesh_manager.pages.binding(),
             )),
         );
 
@@ -1078,6 +1081,7 @@ pub fn prepare_meshlet_view_bind_groups(
                     .as_entire_binding(),
                 view_resources.back_meshlet_cull_count.as_entire_binding(),
                 view_resources.meshlet_cull_queue.as_entire_binding(),
+                meshlet_mesh_manager.pages.binding(),
             )),
         );
 

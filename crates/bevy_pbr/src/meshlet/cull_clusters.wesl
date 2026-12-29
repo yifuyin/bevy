@@ -2,6 +2,8 @@ import package::meshlet::bindings::{
     InstancedOffset,
     get_aabb,
     get_aabb_error,
+    get_aabb_child_offset,
+    meshlet_pages,
     constants,
     view,
     meshlet_instance_uniforms,
@@ -43,7 +45,11 @@ fn cull_clusters(@builtin(global_invocation_id) global_invocation_id: vec3<u32>)
 
     let is_imperceptible = lod_error_is_imperceptible(lod_sphere, error, instance_id);
     // Error and frustum cull, in both passes
-    if !is_imperceptible || !aabb_in_frustum(aabb, instance_id) { return; }
+    if !aabb_in_frustum(aabb, instance_id) { return; }
+    let descriptor = atomicLoad(&meshlet_pages[instanced_offset.offset]);
+    if descriptor == 0u { return; }
+    let finer = get_aabb_child_offset(&aabb_error_offset);
+    if !is_imperceptible && finer == 0u { return; }
 
     // If we pass, try occlusion culling
     // If this node was occluded, push its children to the second pass to check against this frame's HZB
@@ -57,6 +63,15 @@ fn cull_clusters(@builtin(global_invocation_id) global_invocation_id: vec3<u32>)
         }
 }
         return;
+    }
+
+    // All replacements share one residency decision. Keep drawing this
+    // coarse meshlet until the complete refinement is available.
+    if !is_imperceptible {
+        let index = finer - 1u;
+        let word = arrayLength(&meshlet_pages) - 1u - (index >> 5u);
+        atomicOr(&meshlet_pages[word], 1u << (index & 31u));
+        if atomicLoad(&meshlet_pages[index]) != 0u { return; }
     }
 
     // If we pass, rasterize the meshlet
@@ -88,5 +103,5 @@ fn cull_clusters(@builtin(global_invocation_id) global_invocation_id: vec3<u32>)
         buffer_slot += meshlet_previous_raster_counts[1];
         buffer_slot = constants.rightmost_slot - buffer_slot;
     }
-    meshlet_raster_clusters[buffer_slot] = InstancedOffset(instance_id, instanced_offset.offset);
+    meshlet_raster_clusters[buffer_slot] = InstancedOffset(instance_id, descriptor - 1u);
 }

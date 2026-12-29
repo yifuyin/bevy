@@ -93,9 +93,18 @@ impl PersistentGpuBufferable for Arc<[MeshletCullData]> {
         &self,
         _: Self::Metadata,
         mut buffer_slice: WriteOnly<[u8]>,
-        _: BufferAddress,
+        offset: BufferAddress,
     ) {
-        buffer_slice.copy_from_slice(bytemuck::cast_slice(self));
+        const SIZE: usize = size_of::<MeshletCullData>();
+        let base = (offset / SIZE as u64) as u32;
+        for (i, mut data) in self.iter().copied().enumerate() {
+            if data.aabb.child_offset != 0 {
+                data.aabb.child_offset += base;
+            }
+            buffer_slice
+                .slice(i * SIZE..(i + 1) * SIZE)
+                .copy_from_slice(bytemuck::bytes_of(&data));
+        }
     }
 }
 

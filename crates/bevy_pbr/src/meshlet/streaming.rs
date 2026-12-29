@@ -8,11 +8,11 @@ use core::ops::Range;
 /// page are local to its buffers; the renderer must resolve the page before drawing.
 pub struct MeshletGeometryPage {
     meshlets: Range<usize>,
-    positions: Vec<u32>,
-    normals: Vec<u32>,
-    uvs: Vec<Vec2>,
-    indices: Vec<u8>,
-    descriptors: Vec<Meshlet>,
+    pub(super) positions: Vec<u32>,
+    pub(super) normals: Vec<u32>,
+    pub(super) uvs: Vec<Vec2>,
+    pub(super) indices: Vec<u8>,
+    pub(super) descriptors: Vec<Meshlet>,
 }
 
 impl MeshletGeometryPage {

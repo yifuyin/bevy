@@ -71,6 +71,17 @@ impl MeshletMesh {
         // Validate mesh format
         let indices = validate_input_mesh(mesh)?;
 
+        // Flat-shaded triangle soup splits every edge. Allow collapses across
+        // normal seams only when there are no texture seams to preserve.
+        let mut options = SimplifyOptions::Sparse | SimplifyOptions::ErrorAbsolute;
+        if indices.iter().copied().eq(0..mesh.count_vertices() as u32)
+            && let Some(bevy_mesh::VertexAttributeValues::Float32x2(uvs)) =
+                mesh.attribute(Mesh::ATTRIBUTE_UV_0)
+            && uvs.windows(2).all(|pair| pair[0] == pair[1])
+        {
+            options |= SimplifyOptions::Permissive;
+        }
+
         // Get meshlet vertices
         let vertex_buffer = mesh.create_packed_vertex_buffer_data();
         let vertex_stride = mesh.get_vertex_size() as usize;
@@ -138,6 +149,7 @@ impl MeshletMesh {
                     vertex_normals,
                     vertex_stride,
                     &vertex_locks,
+                    options,
                 ) else {
                     // Couldn't simplify the group enough
                     return Err(group);
@@ -166,9 +178,13 @@ impl MeshletMesh {
             let mut stuck_tris = 0;
             for group in simplified {
                 match group {
-                    Ok((group, (new_meshlets, new_cull_data))) => {
+                    Ok((group, (new_meshlets, mut new_cull_data))) => {
                         let start = meshlets.len();
                         merge_meshlets(&mut meshlets, new_meshlets);
+                        // Each simplified meshlet replaces the same contiguous fine group.
+                        for data in &mut new_cull_data {
+                            data.refinement = Some(all_groups.len());
+                        }
                         cull_data.extend(new_cull_data);
                         let end = meshlets.len();
                         let new_meshlet_ids = start as u32..end as u32;
@@ -233,7 +249,11 @@ impl MeshletMesh {
             meshlet_cull_data: cull_data
                 .into_iter()
                 .map(|cull_data| MeshletCullData {
-                    aabb: aabb_to_meshlet(cull_data.aabb, cull_data.error, 0),
+                    aabb: aabb_to_meshlet(
+                        cull_data.aabb,
+                        cull_data.error,
+                        cull_data.refinement.map_or(0, |first| first as u32 + 1),
+                    ),
                     lod_group_sphere: sphere_to_meshlet(cull_data.lod_group_sphere),
                 })
                 .collect(),
@@ -385,6 +405,7 @@ fn compute_meshlets(
                     meshlet.vertices.iter().map(get_vertex),
                 ),
                 lod_group_sphere,
+                refinement: None,
                 error,
             });
         }
@@ -530,6 +551,7 @@ fn simplify_meshlet_group(
     vertex_normals: &[f32],
     vertex_stride: usize,
     vertex_locks: &[bool],
+    options: SimplifyOptions,
 ) -> Option<(Vec<u32>, f32)> {
     // Build a new index buffer into the mesh vertex data by combining all meshlet data in the group
     let group_indices = group
@@ -555,7 +577,7 @@ fn simplify_meshlet_group(
         vertex_locks,
         group_indices.len() / 2,
         f32::MAX,
-        SimplifyOptions::Sparse | SimplifyOptions::ErrorAbsolute,
+        options,
         Some(&mut error),
     );
 
@@ -688,6 +710,7 @@ fn merge_spheres(a: BoundingSphere, b: BoundingSphere) -> BoundingSphere {
 
 #[derive(Copy, Clone)]
 struct TempMeshletCullData {
+    refinement: Option<usize>,
     aabb: Aabb3d,
     lod_group_sphere: BoundingSphere,
     error: f32,
@@ -942,6 +965,11 @@ impl BvhBuilder {
             group.meshlets[1] = count;
         }
         meshlets.meshlets = remap;
+        for data in &mut remapped_cull_data {
+            if let Some(group) = data.refinement {
+                data.refinement = Some(groups[group].meshlets[0] as usize);
+            }
+        }
         *cull_data = remapped_cull_data;
 
         let mut out = vec![];
